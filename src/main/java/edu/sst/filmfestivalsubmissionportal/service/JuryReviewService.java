@@ -39,6 +39,14 @@ public class JuryReviewService {
     public JuryReviewResponse create(JuryReviewCreateRequest request) {
         Long currentUserId = currentUserService.requireCurrentUserId();
 
+        // Global lock order: acquire FilmEntry lock BEFORE checking publication status or creating review.
+        Long entryId = reviewAssignmentRepository.findEntryIdById(request.assignmentId())
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Review assignment not found with id: " + request.assignmentId()
+                ));
+        filmEntryRepository.findByIdForUpdate(entryId)
+                .orElseThrow(() -> new ResourceNotFoundException("Film entry not found with id: " + entryId));
+
         ReviewAssignment assignment = reviewAssignmentRepository.findById(request.assignmentId())
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "Review assignment not found with id: " + request.assignmentId()
@@ -49,7 +57,7 @@ public class JuryReviewService {
         }
 
         if (decisionRepository.existsByEntry_IdAndPublicationStatus(
-                assignment.getEntry().getId(),
+                entryId,
                 DecisionPublicationStatus.PUBLISHED
         )) {
             throw new InvalidStateTransitionException(
@@ -80,6 +88,13 @@ public class JuryReviewService {
     @Transactional
     public JuryReviewResponse update(Long id, JuryReviewUpdateRequest request) {
         Long currentUserId = currentUserService.requireCurrentUserId();
+
+        // Global lock order: acquire FilmEntry lock BEFORE reading/modifying JuryReview.
+        Long entryId = juryReviewRepository.findEntryIdById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Jury review not found with id: " + id));
+        filmEntryRepository.findByIdForUpdate(entryId)
+                .orElseThrow(() -> new ResourceNotFoundException("Film entry not found with id: " + entryId));
+
         JuryReview review = getReviewOrThrow(id);
 
         if (!review.getAssignment().getReviewer().getId().equals(currentUserId)) {
@@ -87,7 +102,7 @@ public class JuryReviewService {
         }
 
         if (review.isLocked() || decisionRepository.existsByEntry_IdAndPublicationStatus(
-                review.getAssignment().getEntry().getId(),
+                entryId,
                 DecisionPublicationStatus.PUBLISHED
         )) {
             throw new InvalidStateTransitionException(

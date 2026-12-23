@@ -1,0 +1,22 @@
+logging:
+  level:
+    root: INFO
+    edu.sst.filmfestivalsubmissionportal: INFO
+    org.hibernate.SQL: WARN
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+
+app:
+  seed:
+    enabled: false
+
+server:
+  error:
+    include-stacktrace: never

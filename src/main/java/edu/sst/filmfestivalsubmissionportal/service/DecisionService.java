@@ -50,7 +50,8 @@ public class DecisionService {
         User organizer = userRepository.findById(organizerId)
                 .orElseThrow(() -> new ResourceNotFoundException("Organizer account not found with id: " + organizerId));
 
-        FilmEntry entry = filmEntryRepository.findById(request.entryId())
+        // Global lock order: FilmEntry -> Decision -> JuryReview
+        FilmEntry entry = filmEntryRepository.findByIdForUpdate(request.entryId())
                 .orElseThrow(() -> new ResourceNotFoundException("Film entry not found with id: " + request.entryId()));
 
         if (!DECIDABLE_STATUSES.contains(entry.getStatus())) {
@@ -79,7 +80,14 @@ public class DecisionService {
 
     @Transactional
     public DecisionResponse update(Long id, DecisionUpdateRequest request) {
-        Decision decision = getDecisionOrThrow(id);
+        // Resolve entryId without caching the Decision entity, then lock FilmEntry -> Decision.
+        Long entryId = decisionRepository.findEntryIdById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Decision not found with id: " + id));
+        filmEntryRepository.findByIdForUpdate(entryId)
+                .orElseThrow(() -> new ResourceNotFoundException("Film entry not found with id: " + entryId));
+
+        Decision decision = decisionRepository.findByIdForUpdate(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Decision not found with id: " + id));
         if (decision.getPublicationStatus() == DecisionPublicationStatus.PUBLISHED) {
             throw new InvalidStateTransitionException("Published decisions cannot be modified");
         }
@@ -94,12 +102,18 @@ public class DecisionService {
      * Publishes a draft decision, locks all jury reviews for the entry, and creates
      * exactly one notification for the owning filmmaker within a single transaction.
      *
-     * <p>Uses a pessimistic write lock on the decision row to serialize concurrent
-     * publication attempts. Repeated publication returns 409 Conflict without creating
-     * duplicate notifications.
+     * <p>Follows the global lock order ({@code FilmEntry -> Decision -> JuryReview}) using
+     * pessimistic write locks so review creation, review updates, decision updates, and
+     * concurrent publications are strictly serialized without deadlocks. Repeated
+     * publication returns 409 Conflict without creating duplicate notifications.
      */
     @Transactional
     public DecisionResponse publish(Long id) {
+        Long entryId = decisionRepository.findEntryIdById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Decision not found with id: " + id));
+        FilmEntry entry = filmEntryRepository.findByIdForUpdate(entryId)
+                .orElseThrow(() -> new ResourceNotFoundException("Film entry not found with id: " + entryId));
+
         Decision decision = decisionRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Decision not found with id: " + id));
 
@@ -110,7 +124,6 @@ public class DecisionService {
             throw new BadRequestException("Decision outcome is required before publication");
         }
 
-        FilmEntry entry = decision.getEntry();
         User filmmakerUser = userRepository.findByProfile_Id(entry.getOwner().getId())
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "No filmmaker user account is linked to profile id: " + entry.getOwner().getId()

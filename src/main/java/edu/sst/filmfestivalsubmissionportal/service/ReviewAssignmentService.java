@@ -44,7 +44,8 @@ public class ReviewAssignmentService {
 
     @Transactional
     public ReviewAssignmentResponse create(ReviewAssignmentCreateRequest request) {
-        FilmEntry entry = filmEntryRepository.findById(request.entryId())
+        // Global lock order: lock FilmEntry before checking published status or creating assignment.
+        FilmEntry entry = filmEntryRepository.findByIdForUpdate(request.entryId())
                 .orElseThrow(() -> new ResourceNotFoundException("Film entry not found with id: " + request.entryId()));
 
         if (!ASSIGNABLE_STATUSES.contains(entry.getStatus())) {

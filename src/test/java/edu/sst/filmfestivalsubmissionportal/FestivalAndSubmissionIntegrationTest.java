@@ -292,16 +292,30 @@ class FestivalAndSubmissionIntegrationTest {
                 .status(EntryStatus.DRAFT)
                 .build());
 
+        byte[] pngBytes = new byte[]{(byte) 137, 80, 78, 71, 13, 10, 26, 10};
         MockMultipartFile validPng = new MockMultipartFile(
                 "file",
                 "../../evil-name.png",
                 MediaType.IMAGE_PNG_VALUE,
-                new byte[]{(byte) 137, 80, 78, 71, 13, 10, 26, 10}
+                pngBytes
         );
 
-        mockMvc.perform(multipart("/api/listings/{id}/poster", entry.getId()).file(validPng))
+        String uploadBody = mockMvc.perform(multipart("/api/listings/{id}/poster", entry.getId()).file(validPng))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.posterUrl").value(startsWith("/uploads/posters/poster-" + entry.getId() + "-")));
+                .andExpect(jsonPath("$.posterUrl").value(startsWith("/uploads/posters/poster-" + entry.getId() + "-")))
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+
+        String posterUrl = objectMapper.readTree(uploadBody).get("posterUrl").asText();
+
+        // Uploaded poster is retrievable via the safe static handler for authenticated callers
+        mockMvc.perform(get(posterUrl))
+                .andExpect(status().isOk());
+
+        // Path traversal must never serve files outside the upload directory
+        mockMvc.perform(get("/uploads/posters/../application.yml"))
+                .andExpect(status().is4xxClientError());
 
         MockMultipartFile badType = new MockMultipartFile(
                 "file",

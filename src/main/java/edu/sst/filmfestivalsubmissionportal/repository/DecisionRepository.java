@@ -18,6 +18,9 @@ public interface DecisionRepository extends JpaRepository<Decision, Long> {
 
     Optional<Decision> findByEntry_Id(Long entryId);
 
+    @Query("SELECT d.entry.id FROM Decision d WHERE d.id = :id")
+    Optional<Long> findEntryIdById(@Param("id") Long id);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT d FROM Decision d WHERE d.id = :id")
     Optional<Decision> findByIdForUpdate(@Param("id") Long id);

@@ -192,6 +192,10 @@ class SecurityAndAuthIntegrationTest {
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.status").value(401));
 
+        // Poster resource handler remains protected (no anonymous access)
+        mockMvc.perform(get("/uploads/posters/any-poster.png"))
+                .andExpect(status().isUnauthorized());
+
         mockMvc.perform(get("/api/auth/me")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer not.a.valid.jwt"))
                 .andExpect(status().isUnauthorized())
