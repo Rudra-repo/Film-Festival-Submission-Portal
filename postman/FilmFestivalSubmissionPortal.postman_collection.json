@@ -1,0 +1,502 @@
+{
+  "info": {
+    "name": "Film Festival Submission Portal",
+    "description": "End-to-end API collection covering Authentication, Lab 02 Profiles & Listings, Festivals, Submissions, Assignments, Jury Reviews, Decisions, and Notifications.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "1. Authentication",
+      "item": [
+        {
+          "name": "Register Filmmaker",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "  const data = pm.response.json();",
+                  "  pm.environment.set('filmmakerToken', data.accessToken);",
+                  "  pm.environment.set('profileId', data.user.profileId);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Content-Type", "value": "application/json"}],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Ananya Rao\",\n  \"email\": \"ananya@example.com\",\n  \"password\": \"ChangeMe123!\",\n  \"bio\": \"Independent documentary filmmaker\",\n  \"tags\": [\"Documentary\", \"indie\"]\n}"
+            },
+            "url": "{{baseUrl}}/api/auth/register/filmmaker"
+          }
+        },
+        {
+          "name": "Login (Filmmaker)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  pm.environment.set('filmmakerToken', pm.response.json().accessToken);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Content-Type", "value": "application/json"}],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{filmmakerEmail}}\",\n  \"password\": \"{{demoPassword}}\"\n}"
+            },
+            "url": "{{baseUrl}}/api/auth/login"
+          }
+        },
+        {
+          "name": "Login (Organizer)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  pm.environment.set('organizerToken', pm.response.json().accessToken);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Content-Type", "value": "application/json"}],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{organizerEmail}}\",\n  \"password\": \"{{demoPassword}}\"\n}"
+            },
+            "url": "{{baseUrl}}/api/auth/login"
+          }
+        },
+        {
+          "name": "Login (Reviewer)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  const data = pm.response.json();",
+                  "  pm.environment.set('reviewerToken', data.accessToken);",
+                  "  pm.environment.set('reviewerId', data.user.id);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Content-Type", "value": "application/json"}],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{reviewerEmail}}\",\n  \"password\": \"{{demoPassword}}\"\n}"
+            },
+            "url": "{{baseUrl}}/api/auth/login"
+          }
+        },
+        {
+          "name": "Get Current User (/me)",
+          "request": {
+            "auth": {"type": "bearer", "bearer": [{"key": "token", "value": "{{filmmakerToken}}", "type": "string"}]},
+            "method": "GET",
+            "url": "{{baseUrl}}/api/auth/me"
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Filmmaker Profiles (Lab 02)",
+      "item": [
+        {
+          "name": "Create Profile (Organizer)",
+          "request": {
+            "auth": {"type": "bearer", "bearer": [{"key": "token", "value": "{{organizerToken}}", "type": "string"}]},
+            "method": "POST",
+            "header": [{"key": "Content-Type", "value": "application/json"}],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Vikram Mehta\",\n  \"email\": \"vikram@example.com\",\n  \"bio\": \"Short film director\",\n  \"tag\": [\"short-film\", \"drama\"]\n}"
+            },
+            "url": "{{baseUrl}}/api/profiles"
+          }
+        },
+        {
+          "name": "List All Profiles (Organizer)",
+          "request": {
+            "auth": {"type": "bearer", "bearer": [{"key": "token", "value": "{{organizerToken}}", "type": "string"}]},
+            "method": "GET",
+            "url": "{{baseUrl}}/api/profiles"
+          }
+        },
+        {
+          "name": "Get Profile By ID",
+          "request": {
+            "auth": {"type": "bearer", "bearer": [{"key": "token", "value": "{{filmmakerToken}}", "type": "string"}]},
+            "method": "GET",
+            "url": "{{baseUrl}}/api/profiles/{{profileId}}"
+          }
+        },
+        {
+          "name": "Patch Own Profile",
+          "request": {
+            "auth": {"type": "bearer", "bearer": [{"key": "token", "value": "{{filmmakerToken}}", "type": "string"}]},
+            "method": "PATCH",
+            "header": [{"key": "Content-Type", "value": "application/json"}],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"bio\": \"Updated filmmaker biography\"\n}"
+            },
+            "url": "{{baseUrl}}/api/profiles/{{profileId}}"
+          }
+        },
+        {
+          "name": "Search Profiles By Tag (Organizer)",
+          "request": {
+            "auth": {"type": "bearer", "bearer": [{"key": "token", "value": "{{organizerToken}}", "type": "string"}]},
+            "method": "GET",
+            "url": "{{baseUrl}}/api/profiles/search?tag=documentary"
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Festivals",
+      "item": [
+        {
+          "name": "Create Festival (Organizer)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "  pm.environment.set('festivalId', pm.response.json().id);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {"type": "bearer", "bearer": [{"key": "token", "value": "{{organizerToken}}", "type": "string"}]},
+            "method": "POST",
+            "header": [{"key": "Content-Type", "value": "application/json"}],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Monsoon Indie Fest\",\n  \"description\": \"Annual showcase for independent cinema\",\n  \"submissionDeadline\": \"2027-02-01T23:59:59Z\",\n  \"startDate\": \"2027-02-20\",\n  \"endDate\": \"2027-02-27\",\n  \"status\": \"OPEN\"\n}"
+            },
+            "url": "{{baseUrl}}/api/festivals"
+          }
+        },
+        {
+          "name": "List Festivals",
+          "request": {
+            "auth": {"type": "bearer", "bearer": [{"key": "token", "value": "{{filmmakerToken}}", "type": "string"}]},
+            "method": "GET",
+            "url": "{{baseUrl}}/api/festivals"
+          }
+        },
+        {
+          "name": "Get Festival Entries (Organizer)",
+          "request": {
+            "auth": {"type": "bearer", "bearer": [{"key": "token", "value": "{{organizerToken}}", "type": "string"}]},
+            "method": "GET",
+            "url": "{{baseUrl}}/api/festivals/{{festivalId}}/entries"
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Film Entries & Submissions",
+      "item": [
+        {
+          "name": "Create Draft Film Entry (Filmmaker)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "  pm.environment.set('entryId', pm.response.json().id);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {"type": "bearer", "bearer": [{"key": "token", "value": "{{filmmakerToken}}", "type": "string"}]},
+            "method": "POST",
+            "header": [{"key": "Content-Type", "value": "application/json"}],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Echoes of Monsoon\",\n  \"synopsis\": \"Portrait of coastal fishermen during monsoon.\",\n  \"tag\": [\"Documentary\", \"short-film\"],\n  \"festivalId\": {{festivalId}},\n  \"screeningUrl\": \"https://vimeo.com/123456789\"\n}"
+            },
+            "url": "{{baseUrl}}/api/listings"
+          }
+        },
+        {
+          "name": "Upload Poster (Draft Only)",
+          "request": {
+            "auth": {"type": "bearer", "bearer": [{"key": "token", "value": "{{filmmakerToken}}", "type": "string"}]},
+            "method": "POST",
+            "body": {
+              "mode": "formdata",
+              "formdata": [{"key": "file", "type": "file", "src": ""}]
+            },
+            "url": "{{baseUrl}}/api/listings/{{entryId}}/poster"
+          }
+        },
+        {
+          "name": "Patch Draft Entry",
+          "request": {
+            "auth": {"type": "bearer", "bearer": [{"key": "token", "value": "{{filmmakerToken}}", "type": "string"}]},
+            "method": "PATCH",
+            "header": [{"key": "Content-Type", "value": "application/json"}],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"synopsis\": \"Updated synopsis before submission.\"\n}"
+            },
+            "url": "{{baseUrl}}/api/listings/{{entryId}}"
+          }
+        },
+        {
+          "name": "Submit Film Entry",
+          "request": {
+            "auth": {"type": "bearer", "bearer": [{"key": "token", "value": "{{filmmakerToken}}", "type": "string"}]},
+            "method": "POST",
+            "url": "{{baseUrl}}/api/listings/{{entryId}}/submit"
+          }
+        },
+        {
+          "name": "Shortlist Submitted Entry (Organizer)",
+          "request": {
+            "auth": {"type": "bearer", "bearer": [{"key": "token", "value": "{{organizerToken}}", "type": "string"}]},
+            "method": "POST",
+            "url": "{{baseUrl}}/api/listings/{{entryId}}/shortlist"
+          }
+        },
+        {
+          "name": "Filter Submissions (Organizer Paginated)",
+          "request": {
+            "auth": {"type": "bearer", "bearer": [{"key": "token", "value": "{{organizerToken}}", "type": "string"}]},
+            "method": "GET",
+            "url": "{{baseUrl}}/api/listings/submissions?festivalId={{festivalId}}&tag=documentary&page=0&size=20"
+          }
+        },
+        {
+          "name": "Search Listings By Tag",
+          "request": {
+            "auth": {"type": "bearer", "bearer": [{"key": "token", "value": "{{organizerToken}}", "type": "string"}]},
+            "method": "GET",
+            "url": "{{baseUrl}}/api/listings/search?tag=short-film"
+          }
+        },
+        {
+          "name": "Find Listings By Owner",
+          "request": {
+            "auth": {"type": "bearer", "bearer": [{"key": "token", "value": "{{filmmakerToken}}", "type": "string"}]},
+            "method": "GET",
+            "url": "{{baseUrl}}/api/listings/by-owner/{{profileId}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. Assignments & Jury Reviews",
+      "item": [
+        {
+          "name": "Assign Reviewer (Organizer)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "  pm.environment.set('assignmentId', pm.response.json().id);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {"type": "bearer", "bearer": [{"key": "token", "value": "{{organizerToken}}", "type": "string"}]},
+            "method": "POST",
+            "header": [{"key": "Content-Type", "value": "application/json"}],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"entryId\": {{entryId}},\n  \"reviewerId\": {{reviewerId}}\n}"
+            },
+            "url": "{{baseUrl}}/api/assignments"
+          }
+        },
+        {
+          "name": "My Assignments (Reviewer)",
+          "request": {
+            "auth": {"type": "bearer", "bearer": [{"key": "token", "value": "{{reviewerToken}}", "type": "string"}]},
+            "method": "GET",
+            "url": "{{baseUrl}}/api/assignments/reviewer/me"
+          }
+        },
+        {
+          "name": "Submit Jury Review (Reviewer)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "  pm.environment.set('reviewId', pm.response.json().id);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {"type": "bearer", "bearer": [{"key": "token", "value": "{{reviewerToken}}", "type": "string"}]},
+            "method": "POST",
+            "header": [{"key": "Content-Type", "value": "application/json"}],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"assignmentId\": {{assignmentId}},\n  \"score\": 9,\n  \"notes\": \"Strong cinematography and storytelling.\"\n}"
+            },
+            "url": "{{baseUrl}}/api/reviews"
+          }
+        },
+        {
+          "name": "Update Jury Review (Before Publish)",
+          "request": {
+            "auth": {"type": "bearer", "bearer": [{"key": "token", "value": "{{reviewerToken}}", "type": "string"}]},
+            "method": "PUT",
+            "header": [{"key": "Content-Type", "value": "application/json"}],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"score\": 10,\n  \"notes\": \"Revised score after second screening.\"\n}"
+            },
+            "url": "{{baseUrl}}/api/reviews/{{reviewId}}"
+          }
+        },
+        {
+          "name": "List Reviews For Entry (Organizer)",
+          "request": {
+            "auth": {"type": "bearer", "bearer": [{"key": "token", "value": "{{organizerToken}}", "type": "string"}]},
+            "method": "GET",
+            "url": "{{baseUrl}}/api/reviews/entry/{{entryId}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "6. Decisions & Notifications",
+      "item": [
+        {
+          "name": "Create Draft Decision (Organizer)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "  pm.environment.set('decisionId', pm.response.json().id);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {"type": "bearer", "bearer": [{"key": "token", "value": "{{organizerToken}}", "type": "string"}]},
+            "method": "POST",
+            "header": [{"key": "Content-Type", "value": "application/json"}],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"entryId\": {{entryId}},\n  \"outcome\": \"SELECTED\",\n  \"remarks\": \"Official documentary selection.\"\n}"
+            },
+            "url": "{{baseUrl}}/api/decisions"
+          }
+        },
+        {
+          "name": "Publish Decision (Organizer)",
+          "request": {
+            "auth": {"type": "bearer", "bearer": [{"key": "token", "value": "{{organizerToken}}", "type": "string"}]},
+            "method": "POST",
+            "url": "{{baseUrl}}/api/decisions/{{decisionId}}/publish"
+          }
+        },
+        {
+          "name": "Get Published Decision (Filmmaker)",
+          "request": {
+            "auth": {"type": "bearer", "bearer": [{"key": "token", "value": "{{filmmakerToken}}", "type": "string"}]},
+            "method": "GET",
+            "url": "{{baseUrl}}/api/decisions/entry/{{entryId}}"
+          }
+        },
+        {
+          "name": "My Notifications (Filmmaker)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 200 && pm.response.json().length > 0) {",
+                  "  pm.environment.set('notificationId', pm.response.json()[0].id);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "auth": {"type": "bearer", "bearer": [{"key": "token", "value": "{{filmmakerToken}}", "type": "string"}]},
+            "method": "GET",
+            "url": "{{baseUrl}}/api/notifications/me"
+          }
+        },
+        {
+          "name": "Unread Notifications (Filmmaker)",
+          "request": {
+            "auth": {"type": "bearer", "bearer": [{"key": "token", "value": "{{filmmakerToken}}", "type": "string"}]},
+            "method": "GET",
+            "url": "{{baseUrl}}/api/notifications/me/unread"
+          }
+        },
+        {
+          "name": "Mark Notification Read (Filmmaker)",
+          "request": {
+            "auth": {"type": "bearer", "bearer": [{"key": "token", "value": "{{filmmakerToken}}", "type": "string"}]},
+            "method": "PATCH",
+            "url": "{{baseUrl}}/api/notifications/{{notificationId}}/read"
+          }
+        },
+        {
+          "name": "Mark All Notifications Read (Filmmaker)",
+          "request": {
+            "auth": {"type": "bearer", "bearer": [{"key": "token", "value": "{{filmmakerToken}}", "type": "string"}]},
+            "method": "PATCH",
+            "url": "{{baseUrl}}/api/notifications/me/read-all"
+          }
+        }
+      ]
+    }
+  ]
+}

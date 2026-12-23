@@ -1,0 +1,2 @@
+-- Phase 1 baseline migration for Film Festival Submission Portal.
+-- Domain tables will be introduced incrementally starting in Phase 2 (Lab 02).

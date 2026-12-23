@@ -1,0 +1,14 @@
+.git
+.github
+.gitignore
+.env
+.env.*
+target/
+uploads/
+postman/
+.idea/
+.vscode/
+*.iml
+*.md
+.DS_Store
+docker-compose.yml
