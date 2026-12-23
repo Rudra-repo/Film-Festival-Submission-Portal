@@ -6,12 +6,14 @@ import edu.sst.filmfestivalsubmissionportal.entity.FilmEntry;
 import edu.sst.filmfestivalsubmissionportal.entity.ReviewAssignment;
 import edu.sst.filmfestivalsubmissionportal.entity.User;
 import edu.sst.filmfestivalsubmissionportal.enums.AssignmentStatus;
+import edu.sst.filmfestivalsubmissionportal.enums.DecisionPublicationStatus;
 import edu.sst.filmfestivalsubmissionportal.enums.EntryStatus;
 import edu.sst.filmfestivalsubmissionportal.enums.UserRole;
 import edu.sst.filmfestivalsubmissionportal.exception.BadRequestException;
 import edu.sst.filmfestivalsubmissionportal.exception.DuplicateResourceException;
 import edu.sst.filmfestivalsubmissionportal.exception.InvalidStateTransitionException;
 import edu.sst.filmfestivalsubmissionportal.exception.ResourceNotFoundException;
+import edu.sst.filmfestivalsubmissionportal.repository.DecisionRepository;
 import edu.sst.filmfestivalsubmissionportal.repository.FilmEntryRepository;
 import edu.sst.filmfestivalsubmissionportal.repository.ReviewAssignmentRepository;
 import edu.sst.filmfestivalsubmissionportal.repository.UserRepository;
@@ -36,6 +38,7 @@ public class ReviewAssignmentService {
 
     private final ReviewAssignmentRepository reviewAssignmentRepository;
     private final FilmEntryRepository filmEntryRepository;
+    private final DecisionRepository decisionRepository;
     private final UserRepository userRepository;
     private final CurrentUserService currentUserService;
 
@@ -48,6 +51,15 @@ public class ReviewAssignmentService {
             throw new InvalidStateTransitionException(
                     "Only SUBMITTED or SHORTLISTED entries can be assigned for review; current status: "
                             + entry.getStatus()
+            );
+        }
+
+        if (decisionRepository.existsByEntry_IdAndPublicationStatus(
+                entry.getId(),
+                DecisionPublicationStatus.PUBLISHED
+        )) {
+            throw new InvalidStateTransitionException(
+                    "Cannot assign a reviewer after the entry's final decision has been published"
             );
         }
 

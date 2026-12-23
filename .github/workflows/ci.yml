@@ -19,7 +19,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Set up Java 21 (Temurin)
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "21"
@@ -30,6 +30,13 @@ jobs:
 
       - name: Run build and integration tests (including MySQL Testcontainers)
         run: ./mvnw -B clean verify
+
+      - name: Upload test reports on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: surefire-reports
+          path: target/surefire-reports/
 
       - name: Verify Docker image build
         run: docker build -t film-festival-submission-portal:ci .

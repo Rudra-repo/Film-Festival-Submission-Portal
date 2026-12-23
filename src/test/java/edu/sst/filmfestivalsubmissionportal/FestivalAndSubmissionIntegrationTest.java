@@ -268,6 +268,16 @@ class FestivalAndSubmissionIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(badUrl)))
                 .andExpect(status().isBadRequest());
+
+        // Malicious posterUrl scheme rejected
+        FilmEntryCreateRequest badPosterUrl = new FilmEntryCreateRequest(
+                "Bad Poster URL", "Syn", Set.of("drama"), filmmaker.getId(), openFestival.getId(),
+                "https://vimeo.com/1", "javascript:alert(1)"
+        );
+        mockMvc.perform(post("/api/listings")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(badPosterUrl)))
+                .andExpect(status().isBadRequest());
     }
 
     @Test
@@ -301,6 +311,16 @@ class FestivalAndSubmissionIntegrationTest {
         );
 
         mockMvc.perform(multipart("/api/listings/{id}/poster", entry.getId()).file(badType))
+                .andExpect(status().isBadRequest());
+
+        // Spoofed PNG Content-Type with non-PNG payload bytes must be rejected
+        MockMultipartFile spoofedPng = new MockMultipartFile(
+                "file",
+                "fake.png",
+                MediaType.IMAGE_PNG_VALUE,
+                "<script>alert(1)</script>".getBytes()
+        );
+        mockMvc.perform(multipart("/api/listings/{id}/poster", entry.getId()).file(spoofedPng))
                 .andExpect(status().isBadRequest());
     }
 

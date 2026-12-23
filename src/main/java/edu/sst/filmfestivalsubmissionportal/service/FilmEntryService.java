@@ -65,6 +65,7 @@ public class FilmEntryService {
         FilmmakerProfile owner = getOwnerOrThrow(resolvedOwnerId);
         Festival festival = request.festivalId() != null ? getFestivalOrThrow(request.festivalId()) : null;
         String screeningUrl = validateAndNormalizeUrl(request.screeningUrl(), "screeningUrl");
+        String posterUrl = validateAndNormalizePosterUrl(request.posterUrl());
 
         FilmEntry entry = FilmEntry.builder()
                 .title(request.title().trim())
@@ -73,7 +74,7 @@ public class FilmEntryService {
                 .owner(owner)
                 .festival(festival)
                 .screeningUrl(screeningUrl)
-                .posterUrl(request.posterUrl())
+                .posterUrl(posterUrl)
                 .status(EntryStatus.DRAFT)
                 .build();
 
@@ -108,13 +109,14 @@ public class FilmEntryService {
         ensureDraft(entry, "edit");
 
         String screeningUrl = validateAndNormalizeUrl(request.screeningUrl(), "screeningUrl");
+        String posterUrl = validateAndNormalizePosterUrl(request.posterUrl());
 
         entry.setTitle(request.title().trim());
         entry.setSynopsis(request.synopsis());
         entry.getTag().clear();
         entry.getTag().addAll(TagUtils.sanitize(request.tag()));
         entry.setScreeningUrl(screeningUrl);
-        entry.setPosterUrl(request.posterUrl());
+        entry.setPosterUrl(posterUrl);
 
         if (currentUserService.isOrganizer() && request.ownerId() != null) {
             entry.setOwner(getOwnerOrThrow(request.ownerId()));
@@ -158,13 +160,15 @@ public class FilmEntryService {
         }
 
         if (request.screeningUrl() != null) {
-            entry.setScreeningUrl(request.screeningUrl().isEmpty()
+            entry.setScreeningUrl(request.screeningUrl().isBlank()
                     ? ""
                     : validateAndNormalizeUrl(request.screeningUrl(), "screeningUrl"));
         }
 
         if (request.posterUrl() != null) {
-            entry.setPosterUrl(request.posterUrl());
+            entry.setPosterUrl(request.posterUrl().isBlank()
+                    ? ""
+                    : validateAndNormalizePosterUrl(request.posterUrl()));
         }
 
         FilmEntry saved = filmEntryRepository.save(entry);
@@ -341,6 +345,24 @@ public class FilmEntryService {
             return null;
         }
         return tag.trim();
+    }
+
+    private String validateAndNormalizePosterUrl(String rawUrl) {
+        if (rawUrl == null) {
+            return null;
+        }
+        String trimmed = rawUrl.trim();
+        if (trimmed.isEmpty()) {
+            return null;
+        }
+        if (trimmed.startsWith("/uploads/posters/")) {
+            String remainder = trimmed.substring("/uploads/posters/".length());
+            if (remainder.isEmpty() || remainder.contains("..") || remainder.contains("/") || remainder.contains("\\")) {
+                throw new BadRequestException("posterUrl must be a valid http/https URL or safe poster path");
+            }
+            return trimmed;
+        }
+        return validateAndNormalizeUrl(trimmed, "posterUrl");
     }
 
     private String validateAndNormalizeUrl(String rawUrl, String fieldName) {

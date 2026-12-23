@@ -5,6 +5,7 @@ import edu.sst.filmfestivalsubmissionportal.dto.request.DecisionCreateRequest;
 import edu.sst.filmfestivalsubmissionportal.dto.request.DecisionUpdateRequest;
 import edu.sst.filmfestivalsubmissionportal.dto.request.JuryReviewUpdateRequest;
 import edu.sst.filmfestivalsubmissionportal.dto.request.LoginRequest;
+import edu.sst.filmfestivalsubmissionportal.dto.request.ReviewAssignmentCreateRequest;
 import edu.sst.filmfestivalsubmissionportal.entity.Festival;
 import edu.sst.filmfestivalsubmissionportal.entity.FilmEntry;
 import edu.sst.filmfestivalsubmissionportal.entity.FilmmakerProfile;
@@ -322,6 +323,16 @@ class DecisionAndNotificationIntegrationTest {
         mockMvc.perform(get("/api/decisions/{id}", selectedDecisionId)
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + filmmakerTwoToken))
                 .andExpect(status().isForbidden());
+
+        // Cannot assign a new reviewer after decision is published -> 409
+        User extraReviewer = saveUser("rev2@example.com", "RevPass123!", UserRole.REVIEWER, null);
+        mockMvc.perform(post("/api/assignments")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + organizerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                new ReviewAssignmentCreateRequest(shortlistedEntry.getId(), extraReviewer.getId())
+                        )))
+                .andExpect(status().isConflict());
 
         // Jury review is now locked — reviewer cannot edit it
         mockMvc.perform(put("/api/reviews/{id}", reviewOne.getId())
