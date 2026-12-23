@@ -34,6 +34,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -194,13 +195,17 @@ class MySqlTestcontainersIntegrationTest {
                 .build()))
                 .isInstanceOf(DataIntegrityViolationException.class);
 
-        // Score check constraint (1..10)
+        // Score check constraint (1..10): MySQL 8.4 rejects score=11 via chk_jury_review_score
+        // (SQL error 3819), which Spring/Hibernate may translate to JpaSystemException rather
+        // than DataIntegrityViolationException. Verify rejection and unchanged DB state.
         assertThatThrownBy(() -> juryReviewRepository.saveAndFlush(JuryReview.builder()
                 .assignment(assignment)
                 .score(11)
                 .notes("Invalid")
                 .build()))
-                .isInstanceOf(DataIntegrityViolationException.class);
+                .isInstanceOf(DataAccessException.class)
+                .hasStackTraceContaining("chk_jury_review_score");
+        assertThat(juryReviewRepository.count()).isZero();
 
         JuryReview review = juryReviewRepository.saveAndFlush(JuryReview.builder()
                 .assignment(assignment)
@@ -320,9 +325,11 @@ class MySqlTestcontainersIntegrationTest {
         assertThat(reloaded.isLocked()).isTrue();
         if (outcomes.contains("REVIEW_UPDATED")) {
             assertThat(reloaded.getScore()).isEqualTo(10);
+            assertThat(reloaded.getNotes()).isEqualTo("Concurrent edit");
         } else {
             assertThat(outcomes).contains("REVIEW_CONFLICT");
             assertThat(reloaded.getScore()).isEqualTo(7);
+            assertThat(reloaded.getNotes()).isEqualTo("Initial score");
         }
         assertThat(notificationRepository.count()).isEqualTo(1);
     }

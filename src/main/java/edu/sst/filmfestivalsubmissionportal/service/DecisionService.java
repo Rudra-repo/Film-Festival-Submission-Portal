@@ -61,7 +61,7 @@ public class DecisionService {
             );
         }
 
-        if (decisionRepository.existsByEntry_Id(entry.getId())) {
+        if (decisionRepository.findByEntry_IdForUpdate(entry.getId()).isPresent()) {
             throw new DuplicateResourceException("A final decision already exists for film entry id: " + entry.getId());
         }
 
@@ -134,7 +134,7 @@ public class DecisionService {
         decision.setPublishedAt(now);
         Decision saved = decisionRepository.save(decision);
 
-        List<JuryReview> reviews = juryReviewRepository.findByAssignment_Entry_Id(entry.getId());
+        List<JuryReview> reviews = juryReviewRepository.findByAssignment_Entry_IdForUpdate(entry.getId());
         for (JuryReview review : reviews) {
             review.setLocked(true);
             review.setLockedAt(now);

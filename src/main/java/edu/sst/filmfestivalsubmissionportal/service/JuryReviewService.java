@@ -56,16 +56,17 @@ public class JuryReviewService {
             throw new AccessDeniedException("You may only submit reviews for your own assignments");
         }
 
-        if (decisionRepository.existsByEntry_IdAndPublicationStatus(
-                entryId,
-                DecisionPublicationStatus.PUBLISHED
-        )) {
+        // Use locking (current) reads after acquiring FilmEntry lock to avoid stale
+        // REPEATABLE READ snapshots on MySQL 8.4 InnoDB.
+        if (decisionRepository.findByEntry_IdForUpdate(entryId)
+                .filter(d -> d.getPublicationStatus() == DecisionPublicationStatus.PUBLISHED)
+                .isPresent()) {
             throw new InvalidStateTransitionException(
                     "Cannot submit a review after the entry's final decision has been published"
             );
         }
 
-        if (juryReviewRepository.existsByAssignment_Id(assignment.getId())) {
+        if (juryReviewRepository.findByAssignment_IdForUpdate(assignment.getId()).isPresent()) {
             throw new DuplicateResourceException(
                     "A review already exists for this assignment; use PUT /api/reviews/{id} to update it"
             );
@@ -95,16 +96,20 @@ public class JuryReviewService {
         filmEntryRepository.findByIdForUpdate(entryId)
                 .orElseThrow(() -> new ResourceNotFoundException("Film entry not found with id: " + entryId));
 
-        JuryReview review = getReviewOrThrow(id);
+        // Use locking (current) reads after acquiring FilmEntry lock to avoid stale
+        // REPEATABLE READ snapshots on MySQL 8.4 InnoDB.
+        boolean decisionPublished = decisionRepository.findByEntry_IdForUpdate(entryId)
+                .filter(d -> d.getPublicationStatus() == DecisionPublicationStatus.PUBLISHED)
+                .isPresent();
+
+        JuryReview review = juryReviewRepository.findByIdForUpdate(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Jury review not found with id: " + id));
 
         if (!review.getAssignment().getReviewer().getId().equals(currentUserId)) {
             throw new AccessDeniedException("You may only update your own jury reviews");
         }
 
-        if (review.isLocked() || decisionRepository.existsByEntry_IdAndPublicationStatus(
-                entryId,
-                DecisionPublicationStatus.PUBLISHED
-        )) {
+        if (review.isLocked() || decisionPublished) {
             throw new InvalidStateTransitionException(
                     "Cannot modify a jury review after the final decision has been published"
             );

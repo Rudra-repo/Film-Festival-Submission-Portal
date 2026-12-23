@@ -55,10 +55,9 @@ public class ReviewAssignmentService {
             );
         }
 
-        if (decisionRepository.existsByEntry_IdAndPublicationStatus(
-                entry.getId(),
-                DecisionPublicationStatus.PUBLISHED
-        )) {
+        if (decisionRepository.findByEntry_IdForUpdate(entry.getId())
+                .filter(d -> d.getPublicationStatus() == DecisionPublicationStatus.PUBLISHED)
+                .isPresent()) {
             throw new InvalidStateTransitionException(
                     "Cannot assign a reviewer after the entry's final decision has been published"
             );
