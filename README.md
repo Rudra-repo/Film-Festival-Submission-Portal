@@ -105,7 +105,7 @@ Copy `.env.example` to `.env` (never commit `.env`):
 
 | Variable | Required | Default | Description |
 |---|---|---|---|
-| `SPRING_PROFILES_ACTIVE` | No | `dev` | Spring profile |
+| `SPRING_PROFILES_ACTIVE` | No | `dev` (local) / `prod` (Compose) | Spring profile (`application.yml` defaults to `dev` for direct local runs; `docker-compose.yml` and `.env.example` default to `prod`) |
 | `SERVER_PORT` | No | `8080` | HTTP server port |
 | `DB_NAME` | Compose | `film_festival_portal` | MySQL database name |
 | `DB_URL` | Yes | `jdbc:mysql://localhost:3306/film_festival_portal?...` | JDBC URL |
@@ -153,6 +153,7 @@ Copy `.env.example` to `.env` (never commit `.env`):
 ## Running with Docker Compose
 
 1. Create `.env` from `.env.example` and populate `DB_PASSWORD`, `MYSQL_ROOT_PASSWORD`, and `JWT_SECRET` (`openssl rand -base64 32`).
+   - `.env.example` and `docker-compose.yml` default to `SPRING_PROFILES_ACTIVE=prod` (safe `INFO` logging and minimal health details). Set `SPRING_PROFILES_ACTIVE=dev` in your local `.env` only when you explicitly want SQL debug logs or `APP_SEED_ENABLED=true`.
 2. Start MySQL 8.4 + Spring Boot app:
    ```bash
    docker compose up --build -d
@@ -229,6 +230,7 @@ Paginated endpoints (`GET /api/listings/submissions`) use Spring Data `VIA_DTO` 
 
 ## Known Limitations
 
-- **Poster serving:** Uploaded poster files are persisted locally via the `FileStorageService` interface (`LocalFileStorageService`), but static HTTP serving and cloud object storage (S3/GCS) are not configured.
+- **Poster serving:** Uploaded poster files are stored locally via `FileStorageService` (`LocalFileStorageService`, validated for extension/MIME/magic bytes and 5 MB max) and served by `WebConfig` at `/uploads/posters/**` using `PathResourceResolver` (path-traversal protection, 1-hour cache header). Requests require a valid JWT (no `permitAll()` bypass), though access is authentication-gated rather than per-entry ownership-gated (mitigated by UUID filenames). Cloud object storage (S3/GCS) is not configured.
+- **Poster upload rollback edge case:** `FilmEntryService.uploadPoster` writes the image file before the database transaction commits. While `SELECT ... FOR UPDATE` prevents losing concurrent uploads from writing files, an unexpected database error during commit could leave an orphan file on disk.
 - **Unlinked Lab 02 profiles:** Profiles created by an organizer without a linked `User` account cannot be self-linked via public registration (intentional protection against account takeover) and cannot have decisions published until linked.
 - **Local Docker/MySQL verification:** See your local run instructions above — `MySqlTestcontainersIntegrationTest` requires a running Docker daemon.

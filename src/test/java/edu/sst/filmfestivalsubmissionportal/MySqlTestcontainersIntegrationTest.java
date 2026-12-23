@@ -1,6 +1,8 @@
 package edu.sst.filmfestivalsubmissionportal;
 
 import edu.sst.filmfestivalsubmissionportal.dto.request.DecisionUpdateRequest;
+import edu.sst.filmfestivalsubmissionportal.dto.request.FilmEntryPatchRequest;
+import edu.sst.filmfestivalsubmissionportal.dto.request.FilmEntryReplaceRequest;
 import edu.sst.filmfestivalsubmissionportal.dto.request.JuryReviewCreateRequest;
 import edu.sst.filmfestivalsubmissionportal.dto.request.JuryReviewUpdateRequest;
 import edu.sst.filmfestivalsubmissionportal.entity.Decision;
@@ -27,15 +29,18 @@ import edu.sst.filmfestivalsubmissionportal.repository.ReviewAssignmentRepositor
 import edu.sst.filmfestivalsubmissionportal.repository.UserRepository;
 import edu.sst.filmfestivalsubmissionportal.security.UserPrincipal;
 import edu.sst.filmfestivalsubmissionportal.service.DecisionService;
+import edu.sst.filmfestivalsubmissionportal.service.FilmEntryService;
 import edu.sst.filmfestivalsubmissionportal.service.JuryReviewService;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.ActiveProfiles;
@@ -43,6 +48,9 @@ import org.testcontainers.containers.MySQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
@@ -53,6 +61,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -78,7 +87,13 @@ class MySqlTestcontainersIntegrationTest {
     private DecisionService decisionService;
 
     @Autowired
+    private FilmEntryService filmEntryService;
+
+    @Autowired
     private JuryReviewService juryReviewService;
+
+    @Value("${app.storage.upload-dir}")
+    private String uploadDir;
 
     @Autowired
     private NotificationRepository notificationRepository;
@@ -106,6 +121,9 @@ class MySqlTestcontainersIntegrationTest {
 
     private User organizer;
     private User reviewer;
+    private User filmmaker;
+    private FilmmakerProfile profile;
+    private Festival festival;
     private FilmEntry entry;
 
     @BeforeEach
@@ -127,7 +145,7 @@ class MySqlTestcontainersIntegrationTest {
         festivalRepository.flush();
         filmmakerProfileRepository.flush();
 
-        FilmmakerProfile profile = filmmakerProfileRepository.save(FilmmakerProfile.builder()
+        profile = filmmakerProfileRepository.save(FilmmakerProfile.builder()
                 .name("MySQL Director")
                 .email("mysql-dir@example.com")
                 .bio("Bio")
@@ -148,7 +166,7 @@ class MySqlTestcontainersIntegrationTest {
                 .enabled(true)
                 .build());
 
-        userRepository.save(User.builder()
+        filmmaker = userRepository.save(User.builder()
                 .email("mysql-dir@example.com")
                 .passwordHash("hashed")
                 .role(UserRole.FILMMAKER)
@@ -156,7 +174,7 @@ class MySqlTestcontainersIntegrationTest {
                 .profile(profile)
                 .build());
 
-        Festival festival = festivalRepository.save(Festival.builder()
+        festival = festivalRepository.save(Festival.builder()
                 .name("MySQL Fest")
                 .description("Container test")
                 .submissionDeadline(Instant.now().plus(7, ChronoUnit.DAYS))
@@ -367,6 +385,217 @@ class MySqlTestcontainersIntegrationTest {
             assertThat(reloaded.getOutcome()).isEqualTo(DecisionOutcome.SELECTED);
         }
         assertThat(notificationRepository.count()).isEqualTo(1);
+    }
+
+    @Test
+    void concurrentSubmitVsPatchSerializesCleanly() throws Exception {
+        FilmEntry draft = createDraftEntry("Original Title");
+
+        List<String> outcomes = runPairConcurrently(
+                () -> attemptSubmit(draft.getId()),
+                () -> withUserAuth(filmmaker, () -> {
+                    try {
+                        filmEntryService.patch(draft.getId(), new FilmEntryPatchRequest(
+                                "Patched Title", "Patched synopsis", null, null, null, null, null
+                        ));
+                        return "PATCH_UPDATED";
+                    } catch (InvalidStateTransitionException ex) {
+                        return "PATCH_CONFLICT";
+                    }
+                })
+        );
+
+        assertThat(outcomes).contains("SUBMITTED");
+        FilmEntry reloaded = filmEntryRepository.findById(draft.getId()).orElseThrow();
+        assertThat(reloaded.getStatus()).isEqualTo(EntryStatus.SUBMITTED);
+        assertThat(reloaded.getSubmittedAt()).isNotNull();
+        if (outcomes.contains("PATCH_UPDATED")) {
+            assertThat(reloaded.getTitle()).isEqualTo("Patched Title");
+            assertThat(reloaded.getSynopsis()).isEqualTo("Patched synopsis");
+        } else {
+            assertThat(outcomes).contains("PATCH_CONFLICT");
+            assertThat(reloaded.getTitle()).isEqualTo("Original Title");
+            assertThat(reloaded.getSynopsis()).isEqualTo("Draft synopsis");
+        }
+
+        String titleAfterSubmit = reloaded.getTitle();
+        withUserAuth(filmmaker, () -> {
+            assertThatThrownBy(() -> filmEntryService.patch(draft.getId(), new FilmEntryPatchRequest(
+                    "Post-Submit Patch", null, null, null, null, null, null
+            ))).isInstanceOf(InvalidStateTransitionException.class);
+            return "OK";
+        });
+        assertThat(filmEntryRepository.findById(draft.getId()).orElseThrow().getTitle())
+                .isEqualTo(titleAfterSubmit);
+    }
+
+    @Test
+    void concurrentSubmitVsPutSerializesCleanly() throws Exception {
+        FilmEntry draft = createDraftEntry("Original Put Title");
+
+        List<String> outcomes = runPairConcurrently(
+                () -> attemptSubmit(draft.getId()),
+                () -> withUserAuth(filmmaker, () -> {
+                    try {
+                        filmEntryService.replace(draft.getId(), new FilmEntryReplaceRequest(
+                                "Replaced Title",
+                                "Replaced synopsis",
+                                Set.of("documentary"),
+                                null,
+                                festival.getId(),
+                                "https://vimeo.com/999",
+                                null
+                        ));
+                        return "PUT_UPDATED";
+                    } catch (InvalidStateTransitionException ex) {
+                        return "PUT_CONFLICT";
+                    }
+                })
+        );
+
+        assertThat(outcomes).contains("SUBMITTED");
+        FilmEntry reloaded = filmEntryRepository.findById(draft.getId()).orElseThrow();
+        assertThat(reloaded.getStatus()).isEqualTo(EntryStatus.SUBMITTED);
+        assertThat(reloaded.getSubmittedAt()).isNotNull();
+        if (outcomes.contains("PUT_UPDATED")) {
+            assertThat(reloaded.getTitle()).isEqualTo("Replaced Title");
+            assertThat(reloaded.getSynopsis()).isEqualTo("Replaced synopsis");
+            assertThat(reloaded.getScreeningUrl()).isEqualTo("https://vimeo.com/999");
+        } else {
+            assertThat(outcomes).contains("PUT_CONFLICT");
+            assertThat(reloaded.getTitle()).isEqualTo("Original Put Title");
+            assertThat(reloaded.getSynopsis()).isEqualTo("Draft synopsis");
+            assertThat(reloaded.getScreeningUrl()).isEqualTo("https://vimeo.com/777");
+        }
+
+        String titleAfterSubmit = reloaded.getTitle();
+        withUserAuth(filmmaker, () -> {
+            assertThatThrownBy(() -> filmEntryService.replace(draft.getId(), new FilmEntryReplaceRequest(
+                    "Post-Submit Put",
+                    "Should fail",
+                    Set.of("documentary"),
+                    null,
+                    festival.getId(),
+                    "https://vimeo.com/111",
+                    null
+            ))).isInstanceOf(InvalidStateTransitionException.class);
+            return "OK";
+        });
+        assertThat(filmEntryRepository.findById(draft.getId()).orElseThrow().getTitle())
+                .isEqualTo(titleAfterSubmit);
+    }
+
+    @Test
+    void concurrentSubmitVsPosterUploadSerializesCleanly() throws Exception {
+        FilmEntry draft = createDraftEntry("Poster Race Film");
+        try {
+            List<String> outcomes = runPairConcurrently(
+                    () -> attemptSubmit(draft.getId()),
+                    () -> withUserAuth(filmmaker, () -> {
+                        try {
+                            filmEntryService.uploadPoster(draft.getId(), validPngFile("race.png"));
+                            return "POSTER_UPLOADED";
+                        } catch (InvalidStateTransitionException ex) {
+                            return "POSTER_CONFLICT";
+                        }
+                    })
+            );
+
+            assertThat(outcomes).contains("SUBMITTED");
+            FilmEntry reloaded = filmEntryRepository.findById(draft.getId()).orElseThrow();
+            assertThat(reloaded.getStatus()).isEqualTo(EntryStatus.SUBMITTED);
+            assertThat(reloaded.getSubmittedAt()).isNotNull();
+
+            long expectedFiles;
+            if (outcomes.contains("POSTER_UPLOADED")) {
+                expectedFiles = 1;
+                assertThat(reloaded.getPosterUrl())
+                        .startsWith("/uploads/posters/poster-" + draft.getId() + "-")
+                        .endsWith(".png");
+            } else {
+                expectedFiles = 0;
+                assertThat(outcomes).contains("POSTER_CONFLICT");
+                assertThat(reloaded.getPosterUrl()).isNull();
+            }
+            assertThat(countEntryPosterFiles(draft.getId())).isEqualTo(expectedFiles);
+
+            String posterAfterSubmit = reloaded.getPosterUrl();
+            withUserAuth(filmmaker, () -> {
+                assertThatThrownBy(() -> filmEntryService.uploadPoster(draft.getId(), validPngFile("late.png")))
+                        .isInstanceOf(InvalidStateTransitionException.class);
+                return "OK";
+            });
+            assertThat(filmEntryRepository.findById(draft.getId()).orElseThrow().getPosterUrl())
+                    .isEqualTo(posterAfterSubmit);
+            assertThat(countEntryPosterFiles(draft.getId())).isEqualTo(expectedFiles);
+
+            // Confirm shortlist serializes cleanly and rejects duplicate shortlisting
+            withUserAuth(organizer, () -> {
+                filmEntryService.shortlist(draft.getId());
+                return "SHORTLISTED";
+            });
+            assertThat(filmEntryRepository.findById(draft.getId()).orElseThrow().getStatus())
+                    .isEqualTo(EntryStatus.SHORTLISTED);
+            withUserAuth(organizer, () -> {
+                assertThatThrownBy(() -> filmEntryService.shortlist(draft.getId()))
+                        .isInstanceOf(InvalidStateTransitionException.class);
+                return "OK";
+            });
+        } finally {
+            deleteEntryPosterFiles(draft.getId());
+        }
+    }
+
+    private FilmEntry createDraftEntry(String title) {
+        return filmEntryRepository.saveAndFlush(FilmEntry.builder()
+                .title(title)
+                .synopsis("Draft synopsis")
+                .tag(Set.of("documentary"))
+                .owner(profile)
+                .festival(festival)
+                .screeningUrl("https://vimeo.com/777")
+                .status(EntryStatus.DRAFT)
+                .build());
+    }
+
+    private String attemptSubmit(Long entryId) {
+        return withUserAuth(filmmaker, () -> {
+            try {
+                filmEntryService.submit(entryId);
+                return "SUBMITTED";
+            } catch (InvalidStateTransitionException ex) {
+                return "SUBMIT_CONFLICT";
+            }
+        });
+    }
+
+    private MockMultipartFile validPngFile(String filename) {
+        byte[] pngHeader = new byte[]{(byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D};
+        return new MockMultipartFile("file", filename, "image/png", pngHeader);
+    }
+
+    private long countEntryPosterFiles(Long entryId) throws IOException {
+        Path dir = Path.of(uploadDir).toAbsolutePath().normalize();
+        if (!Files.exists(dir)) {
+            return 0;
+        }
+        String prefix = "poster-" + entryId + "-";
+        try (Stream<Path> files = Files.list(dir)) {
+            return files.filter(p -> p.getFileName().toString().startsWith(prefix)).count();
+        }
+    }
+
+    private void deleteEntryPosterFiles(Long entryId) throws IOException {
+        Path dir = Path.of(uploadDir).toAbsolutePath().normalize();
+        if (!Files.exists(dir)) {
+            return;
+        }
+        String prefix = "poster-" + entryId + "-";
+        try (Stream<Path> files = Files.list(dir)) {
+            for (Path file : files.filter(p -> p.getFileName().toString().startsWith(prefix)).toList()) {
+                Files.deleteIfExists(file);
+            }
+        }
     }
 
     private String attemptPublish(Long decisionId) {

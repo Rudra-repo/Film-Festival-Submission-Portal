@@ -104,7 +104,7 @@ public class FilmEntryService {
 
     @Transactional
     public FilmEntryResponse replace(Long id, FilmEntryReplaceRequest request) {
-        FilmEntry entry = getEntryOrThrow(id);
+        FilmEntry entry = getEntryForUpdateOrThrow(id);
         enforceEntryAccess(entry);
         ensureDraft(entry, "edit");
 
@@ -131,7 +131,7 @@ public class FilmEntryService {
 
     @Transactional
     public FilmEntryResponse patch(Long id, FilmEntryPatchRequest request) {
-        FilmEntry entry = getEntryOrThrow(id);
+        FilmEntry entry = getEntryForUpdateOrThrow(id);
         enforceEntryAccess(entry);
         ensureDraft(entry, "edit");
 
@@ -177,7 +177,7 @@ public class FilmEntryService {
 
     @Transactional
     public FilmEntryResponse uploadPoster(Long id, MultipartFile file) {
-        FilmEntry entry = getEntryOrThrow(id);
+        FilmEntry entry = getEntryForUpdateOrThrow(id);
         enforceEntryAccess(entry);
         ensureDraft(entry, "upload a poster for");
 
@@ -188,7 +188,7 @@ public class FilmEntryService {
 
     @Transactional
     public FilmEntryResponse submit(Long id) {
-        FilmEntry entry = getEntryOrThrow(id);
+        FilmEntry entry = getEntryForUpdateOrThrow(id);
         enforceEntryAccess(entry);
         if (entry.getStatus() != EntryStatus.DRAFT) {
             throw new InvalidStateTransitionException(
@@ -219,7 +219,7 @@ public class FilmEntryService {
 
     @Transactional
     public FilmEntryResponse shortlist(Long id) {
-        FilmEntry entry = getEntryOrThrow(id);
+        FilmEntry entry = getEntryForUpdateOrThrow(id);
         if (entry.getStatus() != EntryStatus.SUBMITTED) {
             throw new InvalidStateTransitionException(
                     "Only SUBMITTED entries can be shortlisted; current status: " + entry.getStatus()
@@ -321,6 +321,11 @@ public class FilmEntryService {
 
     private FilmEntry getEntryOrThrow(Long id) {
         return filmEntryRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Film entry not found with id: " + id));
+    }
+
+    private FilmEntry getEntryForUpdateOrThrow(Long id) {
+        return filmEntryRepository.findByIdForUpdate(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Film entry not found with id: " + id));
     }
 
